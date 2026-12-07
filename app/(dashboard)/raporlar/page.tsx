@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { KesitPanosu } from "@/components/reports/kesit-panosu";
 import { satirlariKesiteCevir, type KayitliKesit } from "@/components/reports/kesit-map";
 import type { OkulAdayi } from "@/components/reports/kurum-eslestir";
@@ -115,22 +116,19 @@ export default async function RaporlarPage() {
 
     if (tumKesitler && tumKesitler.length > 0) {
       const idler = tumKesitler.map((k) => k.id);
-      const satirlar: Database["public"]["Tables"]["report_kurum"]["Row"][] = [];
-      const SAYFA = 1000;
-
-      for (let bas = 0; ; bas += SAYFA) {
-        const { data: sayfa, error } = await supabase
+      // Sayfalama ortak yardımcıda; hata yutulmaz, sunucu günlüğüne yazılır.
+      const { rows: satirlar } = await fetchAllRows<
+        Database["public"]["Tables"]["report_kurum"]["Row"]
+      >((bas, son) =>
+        supabase
           .from("report_kurum")
           .select("*")
           .in("kesit_id", idler)
           .order("kesit_id")
           .order("kurum_adi")
-          .range(bas, bas + SAYFA - 1);
-
-        if (error || !sayfa) break;
-        satirlar.push(...sayfa);
-        if (sayfa.length < SAYFA) break;
-      }
+          .range(bas, son),
+        { etiket: "raporlar/report_kurum" },
+      );
 
       trend = trendKur(tumKesitler, satirlar);
       oncekiKararlar = oncekiKararlariCikar(tumKesitler, satirlar);

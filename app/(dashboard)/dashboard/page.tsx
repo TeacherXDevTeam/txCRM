@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { formatCurrency } from "@/lib/utils";
 import {
   School,
@@ -21,11 +22,18 @@ async function getDashboardMetrics() {
     .toISOString()
     .split("T")[0];
 
+  /*
+   * Pipeline değeri ve dönüşüm oranı eskiden lead satırlarını limitsiz çekip
+   * JS'te topluyordu. PostgREST 1000 satırda kesiyor ve bunu hata olarak
+   * bildirmiyor; eşik aşıldığında kart sessizce küçük bir sayı gösterirdi.
+   * Sayımlar artık veritabanında (head: true), toplam ise sayfalanarak.
+   */
   const [
     { count: activeSchools },
     { count: completedThisMonth },
-    { data: pipelineLeads },
-    { data: allLeads },
+    pipelineSonuc,
+    { count: wonCount },
+    { count: lostCount },
     { count: openTodos },
     { count: overdueAssignments },
     { count: expiringContracts },
@@ -34,10 +42,17 @@ async function getDashboardMetrics() {
     supabase.from("assignments").select("*", { count: "exact", head: true })
       .eq("status", "tamamlandi")
       .gte("completed_date", startOfMonth),
-    supabase.from("leads").select("estimated_value")
-      .not("stage", "in", '("kapandi_kazanildi","kapandi_kaybedildi")') as unknown as { data: { estimated_value: number | null }[] | null },
-    supabase.from("leads").select("stage")
-      .in("stage", ["kapandi_kazanildi", "kapandi_kaybedildi"]) as unknown as { data: { stage: string }[] | null },
+    fetchAllRows<{ estimated_value: number | null }>((bas, son) =>
+      supabase.from("leads").select("estimated_value")
+        .not("stage", "in", '("kapandi_kazanildi","kapandi_kaybedildi")')
+        .order("id")
+        .range(bas, son),
+      { etiket: "dashboard/pipeline" },
+    ),
+    supabase.from("leads").select("*", { count: "exact", head: true })
+      .eq("stage", "kapandi_kazanildi"),
+    supabase.from("leads").select("*", { count: "exact", head: true })
+      .eq("stage", "kapandi_kaybedildi"),
     supabase.from("todo_items").select("*", { count: "exact", head: true })
       .eq("status", "acik")
       .eq("assigned_to", user?.id ?? ""),
@@ -49,15 +64,13 @@ async function getDashboardMetrics() {
       .lte("end_date", thirtyDaysLater),
   ]);
 
-  const pipelineValue = (pipelineLeads ?? []).reduce(
+  const pipelineValue = pipelineSonuc.rows.reduce(
     (sum, l) => sum + (l.estimated_value ?? 0),
     0
   );
 
-  const won = (allLeads ?? []).filter((l) => l.stage === "kapandi_kazanildi").length;
-  const total = (allLeads ?? []).filter((l) =>
-    ["kapandi_kazanildi", "kapandi_kaybedildi"].includes(l.stage)
-  ).length;
+  const won = wonCount ?? 0;
+  const total = won + (lostCount ?? 0);
   const conversionRate = total > 0 ? Math.round((won / total) * 100) : 0;
 
   return {

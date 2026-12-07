@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Handshake } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { SchoolsClient } from "@/components/schools/schools-client";
 import { SchoolCompleteness } from "@/components/schools/school-completeness";
 import { profilEksikleri } from "@/components/schools/profil-eksikleri";
@@ -11,14 +12,29 @@ export default async function OkullarPage() {
   const supabase = createClient();
 
   const { data: { user } } = await supabase.auth.getUser();
+  /*
+   * Üç liste de tam olmak zorunda: eksik koordinatör/sözleşme satırı "profil
+   * eksik" demek, eksik okul satırı okulun hiç yok sayılması. PostgREST 1000
+   * satırda sessizce kesiyor, bu yüzden hepsi sayfalanarak çekilir.
+   */
   const [schoolsRes, { data: member }, coordRes, contractRes] = await Promise.all([
-    supabase.from("schools").select("*").order("name", { ascending: true }),
+    fetchAllRows((bas, son) =>
+      supabase.from("schools").select("*")
+        .order("name", { ascending: true }).order("id").range(bas, son),
+      { etiket: "okullar/schools" },
+    ),
     supabase.from("team_members").select("role").eq("id", user?.id ?? "").single(),
-    supabase.from("coordinators").select("school_id"),
-    supabase.from("contracts").select("school_id"),
+    fetchAllRows((bas, son) =>
+      supabase.from("coordinators").select("school_id").order("id").range(bas, son),
+      { etiket: "okullar/coordinators" },
+    ),
+    fetchAllRows((bas, son) =>
+      supabase.from("contracts").select("school_id").order("id").range(bas, son),
+      { etiket: "okullar/contracts" },
+    ),
   ]);
 
-  const schools = schoolsRes.data ?? [];
+  const schools = schoolsRes.rows;
   const canWrite = member?.role !== "viewer";
 
   /*
@@ -27,14 +43,15 @@ export default async function OkullarPage() {
    * diyordu — veri yokmuş gibi. Sessiz yanlış yerine görünür uyarı.
    */
   const sorguHatasi = [
-    coordRes.error && `koordinatörler: ${coordRes.error.message}`,
-    contractRes.error && `sözleşmeler: ${contractRes.error.message}`,
+    schoolsRes.error && `okullar: ${schoolsRes.error}`,
+    coordRes.error && `koordinatörler: ${coordRes.error}`,
+    contractRes.error && `sözleşmeler: ${contractRes.error}`,
   ].filter(Boolean).join(" · ") || null;
 
   const ozet = profilEksikleri(
     schools,
-    new Set((coordRes.data ?? []).map((c: { school_id: string }) => c.school_id)),
-    new Set((contractRes.data ?? []).map((c: { school_id: string }) => c.school_id)),
+    new Set(coordRes.rows.map((c: { school_id: string }) => c.school_id)),
+    new Set(contractRes.rows.map((c: { school_id: string }) => c.school_id)),
   );
 
   return (

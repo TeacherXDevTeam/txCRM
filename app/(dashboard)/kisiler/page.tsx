@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { ContactsClient } from "@/components/contacts/contacts-client";
 
 export const metadata = { title: "Kişiler — TeacherX CRM" };
@@ -8,8 +9,16 @@ export default async function KisilerPage() {
 
   const { data: { user } } = await supabase.auth.getUser();
 
-  const [{ data: contacts }, { data: member }] = await Promise.all([
-    supabase.from("contacts").select("*").order("full_name", { ascending: true }),
+  // Limitsiz select PostgREST'in 1000 satır sınırında sessizce kesilir;
+  // kişi listesi tam olmak zorunda, bu yüzden sayfalanarak çekilir.
+  const [contactsSonuc, { data: member }] = await Promise.all([
+    fetchAllRows((bas, son) =>
+      supabase.from("contacts").select("*")
+        .order("full_name", { ascending: true })
+        .order("id")
+        .range(bas, son),
+      { etiket: "kisiler/contacts" },
+    ),
     supabase.from("team_members").select("role").eq("id", user?.id ?? "").single(),
   ]);
 
@@ -23,7 +32,7 @@ export default async function KisilerPage() {
           Tüm okul koordinatörleri, eğitmenler ve partnerler
         </p>
       </div>
-      <ContactsClient contacts={contacts ?? []} canWrite={canWrite} />
+      <ContactsClient contacts={contactsSonuc.rows} canWrite={canWrite} />
     </div>
   );
 }

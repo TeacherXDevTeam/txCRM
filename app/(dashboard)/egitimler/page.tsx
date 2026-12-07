@@ -1,23 +1,39 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { TrainingsClient } from "@/components/trainings/trainings-client";
 
 export default async function EgitimlerPage() {
   const supabase = await createClient();
 
   const userId = (await supabase.auth.getUser()).data.user?.id ?? "";
+  // Limitsiz select PostgREST'in 1000 satır sınırında sessizce kesiliyordu;
+  // listeler tam olmak zorunda, sayfalanarak çekilir.
   const [
-    { data: trainings },
-    { data: rawPackages },
+    trainingsSonuc,
+    packagesSonuc,
     rawPTResult,
     { data: member },
   ] = await Promise.all([
-    supabase.from("trainings").select("*").order("title"),
-    supabase.from("packages").select("*").order("name"),
-    supabase.from("package_trainings").select("package_id, training_id, trainings(id, title)"),
+    fetchAllRows((bas, son) =>
+      supabase.from("trainings").select("*").order("title").order("id").range(bas, son),
+      { etiket: "egitimler/trainings" },
+    ),
+    fetchAllRows((bas, son) =>
+      supabase.from("packages").select("*").order("name").order("id").range(bas, son),
+      { etiket: "egitimler/packages" },
+    ),
+    fetchAllRows((bas, son) =>
+      supabase.from("package_trainings")
+        .select("package_id, training_id, trainings(id, title)")
+        .order("package_id").order("training_id").range(bas, son),
+      { etiket: "egitimler/package_trainings" },
+    ),
     supabase.from("team_members").select("role").eq("id", userId).single(),
   ]);
 
-  const rawPT = (rawPTResult.data ?? []) as unknown as { package_id: string; training_id: string; trainings: { id: string; title: string } | null }[];
+  const trainings  = trainingsSonuc.rows;
+  const rawPackages = packagesSonuc.rows;
+  const rawPT = rawPTResult.rows as unknown as { package_id: string; training_id: string; trainings: { id: string; title: string } | null }[];
 
   const canWrite = (member as any)?.role !== "viewer";
 

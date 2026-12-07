@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import {
   WorkingSchoolsClient,
   type WorkingSchool,
@@ -14,26 +15,41 @@ export default async function CalistigimizOkullarPage() {
   const supabase = createClient();
 
   // Çalıştığımız okullar = aktif sözleşmesi olan okullar
-  const [{ data: contractRows }, { data: meetingRows }] = await Promise.all([
-    supabase
-      .from("contracts")
-      .select("school_id, school:schools(id, name, city, district)")
-      .eq("status", "aktif"),
-    supabase
-      .from("meetings")
-      .select("id, title, meeting_date, related_entity_id, meeting_contacts(contact:contacts(full_name))")
-      .eq("related_entity_type", "school")
-      .order("meeting_date", { ascending: false }),
+  // Her iki liste de tam olmak zorunda: eksik sözleşme satırı okulu listeden
+  // düşürür, eksik toplantı satırı ziyareti yok gösterir. PostgREST 1000
+  // satırda sessizce kestiği için sayfalanarak çekilir.
+  const [contractSonuc, meetingSonuc] = await Promise.all([
+    fetchAllRows((bas, son) =>
+      supabase
+        .from("contracts")
+        .select("school_id, school:schools(id, name, city, district)")
+        .eq("status", "aktif")
+        .order("id")
+        .range(bas, son),
+      { etiket: "calistigimiz/contracts" },
+    ),
+    fetchAllRows((bas, son) =>
+      supabase
+        .from("meetings")
+        .select("id, title, meeting_date, related_entity_id, meeting_contacts(contact:contacts(full_name))")
+        .eq("related_entity_type", "school")
+        .order("meeting_date", { ascending: false })
+        .order("id")
+        .range(bas, son),
+      { etiket: "calistigimiz/meetings" },
+    ),
   ]);
+  const contractRows = contractSonuc.rows;
+  const meetingRows  = meetingSonuc.rows;
 
   // okulları tekilleştir
   const map = new Map<string, WorkingSchool>();
-  for (const row of (contractRows ?? []) as unknown as { school: WorkingSchool | null }[]) {
+  for (const row of contractRows as unknown as { school: WorkingSchool | null }[]) {
     if (row.school && !map.has(row.school.id)) map.set(row.school.id, row.school);
   }
   const schools = [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "tr"));
 
-  const meetings: VisitMeeting[] = ((meetingRows ?? []) as unknown as {
+  const meetings: VisitMeeting[] = (meetingRows as unknown as {
     id: string; title: string; meeting_date: string; related_entity_id: string | null;
     meeting_contacts: { contact: { full_name: string } | null }[];
   }[]).map((m) => ({

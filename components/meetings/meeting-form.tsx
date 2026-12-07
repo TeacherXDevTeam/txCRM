@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { X, Tag, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -52,18 +53,27 @@ export function MeetingForm({ meeting, contacts, currentUserId, onClose }: Meeti
 
   useEffect(() => {
     const supabase = createClient();
-    supabase.from("schools").select("id, name").order("name").then(({ data }) => {
-      setSchools((data as unknown as { id: string; name: string }[]) ?? []);
+    // Okul ve koordinatör listeleri tam olmalı: PostgREST'in sessiz 1000
+    // satır sınırı, seçilemeyen okul/koordinatör demek.
+    fetchAllRows((bas, son) =>
+      supabase.from("schools").select("id, name").order("name").order("id").range(bas, son),
+      { etiket: "meeting-form/schools" },
+    ).then(({ rows }) => {
+      setSchools(rows as unknown as { id: string; name: string }[]);
     });
-    supabase
-      .from("coordinators")
-      .select("school_id, contact_id, contact:contacts(full_name)")
-      .then(({ data }) => {
-        setCoordinators(
-          ((data as unknown as { school_id: string; contact_id: string; contact: { full_name: string } | null }[]) ?? [])
-            .map((c) => ({ school_id: c.school_id, contact_id: c.contact_id, full_name: c.contact?.full_name ?? "—" }))
-        );
-      });
+    fetchAllRows((bas, son) =>
+      supabase
+        .from("coordinators")
+        .select("school_id, contact_id, contact:contacts(full_name)")
+        .order("id")
+        .range(bas, son),
+      { etiket: "meeting-form/coordinators" },
+    ).then(({ rows }) => {
+      setCoordinators(
+        (rows as unknown as { school_id: string; contact_id: string; contact: { full_name: string } | null }[])
+          .map((c) => ({ school_id: c.school_id, contact_id: c.contact_id, full_name: c.contact?.full_name ?? "—" }))
+      );
+    });
   }, []);
 
   function set(field: string, value: string) {

@@ -1,6 +1,16 @@
 import { createClient } from "@/lib/supabase/server";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { LeadsBoard } from "@/components/leads/leads-board";
 import type { LeadCardData } from "@/components/leads/lead-card";
+import { ALL_STAGES } from "@/components/leads/lead-stage-config";
+import {
+  KANBAN_SAYFA,
+  LISTE_SAYFA,
+  LEAD_SELECT,
+  LEAD_OZET_SELECT,
+  leadSiralama,
+} from "@/components/leads/lead-query";
+import { leadOzetiKur, type LeadOzetSatiri } from "@/components/leads/lead-ozeti";
 
 export const metadata = { title: "Leadler — TeacherX CRM" };
 
@@ -9,15 +19,43 @@ export default async function LeadlerPage() {
 
   const { data: { user } } = await supabase.auth.getUser();
 
-  const [{ data: rawLeads }, { data: memberRaw }] = await Promise.all([
-    supabase
-      .from("leads")
-      .select("id, stage, source, estimated_value, next_action_date, notes, contact:contacts(id, full_name, organization), assignee:team_members!leads_assigned_to_fkey(full_name)")
-      .order("created_at", { ascending: false }),
+  /*
+   * Sayfa eskiden bütün lead'leri tek sorguda, limitsiz çekiyordu. PostgREST
+   * 1000 satırda kesiyor ve bunu hata olarak bildirmiyor; eşik aşıldığında
+   * pano sessizce eksik kart ve eksik toplam gösterecekti.
+   *
+   * Artık: kartlar aşama başına ilk sayfa (gerisi "daha fazla yükle"),
+   * sayılar/toplamlar ise bütün satırların üç kolonluk hafif kopyasından
+   * sayfalanarak gelir.
+   */
+  const [ozetSonuc, listeSonuc, { data: memberRaw }, ...asamaSonuclari] = await Promise.all([
+    fetchAllRows<LeadOzetSatiri>((bas, son) =>
+      leadSiralama(supabase.from("leads").select(LEAD_OZET_SELECT)).range(bas, son),
+      { etiket: "leadler/ozet" },
+    ),
+    leadSiralama(supabase.from("leads").select(LEAD_SELECT)).range(0, LISTE_SAYFA - 1),
     supabase.from("team_members").select("role").eq("id", user?.id ?? "").single(),
+    ...ALL_STAGES.map((s) =>
+      leadSiralama(supabase.from("leads").select(LEAD_SELECT).eq("stage", s.key))
+        .range(0, KANBAN_SAYFA - 1),
+    ),
   ]);
 
-  const leads = (rawLeads ?? []) as unknown as LeadCardData[];
+  const ozet = leadOzetiKur(ozetSonuc.rows);
+
+  const kolonlar: Record<string, LeadCardData[]> = {};
+  ALL_STAGES.forEach((s, i) => {
+    kolonlar[s.key] = (asamaSonuclari[i]?.data ?? []) as unknown as LeadCardData[];
+  });
+
+  const veriHatasi = [
+    ozetSonuc.error && `özet: ${ozetSonuc.error}`,
+    listeSonuc.error && `liste: ${listeSonuc.error.message}`,
+    ...ALL_STAGES.map((s, i) =>
+      asamaSonuclari[i]?.error && `${s.label}: ${asamaSonuclari[i]!.error!.message}`,
+    ),
+  ].filter(Boolean).join(" · ") || null;
+
   const canWrite = (memberRaw as any)?.role !== "viewer";
 
   return (
@@ -26,7 +64,13 @@ export default async function LeadlerPage() {
         <h1 className="text-2xl font-bold text-gray-900">Leadler</h1>
         <p className="text-sm text-gray-500 mt-1">Satış pipeline&apos;ı ve lead takibi</p>
       </div>
-      <LeadsBoard leads={leads} canWrite={canWrite} />
+      <LeadsBoard
+        kolonlar={kolonlar}
+        listeSatirlari={(listeSonuc.data ?? []) as unknown as LeadCardData[]}
+        ozet={ozet}
+        veriHatasi={veriHatasi}
+        canWrite={canWrite}
+      />
     </div>
   );
 }
