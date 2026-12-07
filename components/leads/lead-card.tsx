@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Trash2, Calendar, TrendingUp, User } from "lucide-react";
+import { Pencil, Trash2, Calendar, TrendingUp, User, Phone, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { LeadForm } from "@/components/leads/lead-form";
 import { SOURCE_LABEL } from "@/components/leads/lead-stage-config";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatDate, formatPhone, telHref } from "@/lib/utils";
 
 export interface LeadCardData {
   id: string;
@@ -15,7 +15,14 @@ export interface LeadCardData {
   estimated_value: number | null;
   next_action_date: string | null;
   notes: string | null;
-  contact: { id: string; full_name: string; organization: string | null };
+  contact: {
+    id: string;
+    full_name: string;
+    organization: string | null;
+    phone: string | null;
+    email: string | null;
+    title: string | null;
+  };
   assignee: { full_name: string } | null;
 }
 
@@ -54,10 +61,39 @@ export function LeadCard({ lead, canWrite, stages }: LeadCardProps) {
         {/* Contact */}
         <div>
           <p className="font-medium text-sm text-gray-900 leading-tight">{lead.contact.full_name}</p>
+          {lead.contact.title && (
+            <p className="text-xs text-gray-500 truncate">{lead.contact.title}</p>
+          )}
           {lead.contact.organization && (
             <p className="text-xs text-gray-400 truncate">{lead.contact.organization}</p>
           )}
         </div>
+
+        {/* İletişim — aramak/yazmak için tek tık */}
+        {(lead.contact.phone || lead.contact.email) && (
+          <div className="flex flex-col gap-1 border-t border-gray-100 pt-2">
+            {lead.contact.phone && (
+              <a
+                href={telHref(lead.contact.phone)}
+                className="flex items-center gap-1.5 text-xs text-gray-600 hover:text-blue-600 transition-colors"
+                title="Ara"
+              >
+                <Phone className="h-3 w-3 shrink-0" />
+                <span className="tabular-nums">{formatPhone(lead.contact.phone)}</span>
+              </a>
+            )}
+            {lead.contact.email && (
+              <a
+                href={`mailto:${lead.contact.email}`}
+                className="flex items-center gap-1.5 text-xs text-gray-600 hover:text-blue-600 transition-colors truncate"
+                title="E-posta gönder"
+              >
+                <Mail className="h-3 w-3 shrink-0" />
+                <span className="truncate">{lead.contact.email}</span>
+              </a>
+            )}
+          </div>
+        )}
 
         {/* Meta */}
         <div className="space-y-1">

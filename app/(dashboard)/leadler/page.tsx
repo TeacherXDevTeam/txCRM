@@ -12,7 +12,7 @@ export default async function LeadlerPage() {
   const [{ data: rawLeads }, { data: memberRaw }] = await Promise.all([
     supabase
       .from("leads")
-      .select("id, stage, source, estimated_value, next_action_date, notes, contact:contacts(id, full_name, organization), assignee:team_members!leads_assigned_to_fkey(full_name)")
+      .select("id, stage, source, estimated_value, next_action_date, notes, contact:contacts(id, full_name, organization, phone, email, title), assignee:team_members!leads_assigned_to_fkey(full_name)")
       .order("created_at", { ascending: false }),
     supabase.from("team_members").select("role").eq("id", user?.id ?? "").single(),
   ]);
