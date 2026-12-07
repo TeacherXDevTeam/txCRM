@@ -2,6 +2,9 @@
 
 > Her işlem sonunda güncellenir. Son güncelleme: 2026-12-07
 
+### Son İşlem — Lead kartında iletişim bilgisi (2026-12-07)
+Leadler sayfası `contacts`'tan yalnızca ad ve kurum çekiyordu; 160 katılımcı lead olarak aktarıldıktan sonra aramak için her lead'de kişi kaydına gitmek gerekiyordu. Sorguya `phone`, `email`, `title` eklendi; kartta görev adın altında, telefon ve e-posta tek tıkla aranabilir/yazılabilir bağlantı olarak duruyor. `lib/utils`'e `formatPhone` + `telHref` eklendi (5321234567 → "0532 123 45 67", bağlantı `tel:+90…`); tanımadığı biçimi değiştirmeden gösteriyor, çünkü yanlış numara çevirtmektense ham hali görünmeli.
+
 ### Son İşlem — Lead aktarım SQL'i Supabase SQL Editor'e uyarlandı (2026-12-07)
 Aktarım `ERROR: 42P01: relation "katilimci" does not exist` ile düştü: Supabase SQL Editor her ifadeyi KENDİ transaction'ında çalıştırıyor, bu yüzden `create temporary table ... on commit drop` tabloyu oluşturduğu anda düşürüyor ve `set_config('request.jwt.claims', ..., true)` bir sonraki ifadeye taşınmıyor. `scripts/katilimci-lead-sql.py` artık geçici tablo ve `begin/commit` kullanmıyor; 160 satırı her ifadenin kendi `WITH ... (VALUES ...)` CTE'sine gömüyor, trigger'ın `activities.created_by`'si boş kalmasın diye lead'leri önce admin'e atayıp hemen ardından atamayı kaldırıyor. Atomiklik kaybının karşılığı tam fikir sabitliği: her adım "var olanı atla" kuralıyla çalışıyor, yerel gerçek şemada ikinci çalıştırma 0 satır yazdı (153 okul / 152 kişi / 160 lead / 160 aktivite, hepsi admin sahipli). CANLIDA ÇALIŞTIRILDI ve tamamlandı: 160/160 lead yazıldı, 0 okulsuz, 0 atanmış; canlı sayılar yerelden farklı (143 potansiyel okul, 161 potansiyel kişi) çünkü okul ve kişilerin bir kısmı CRM'de zaten vardı ve eşleştirilip yeniden açılmadı.
 
