@@ -21,16 +21,32 @@ export const ARAMA_SINIRI = 200;
 /** Aramanın tetiklenmesi için gereken en az karakter. */
 export const ARAMA_EN_AZ_KARAKTER = 2;
 
+/**
+ * Kartın kişiden gösterdiği alanlar. İki select de BU listeden kuruluyor:
+ * kart yeni bir alan basmaya başladığında select'i ayrıca güncellemek
+ * gerekmesin. Gerekirse sessiz geriler — sorgu alanı getirmez, `undefined`
+ * olur, `{alan && ...}` koşulu bloğu hiç basmaz ve type-check de yakalamaz,
+ * çünkü sonuç `as unknown as LeadCardData[]` ile cast ediliyor.
+ */
+export const LEAD_KISI_ALANLARI = [
+  "id",
+  "full_name",
+  "organization",
+  "phone",
+  "email",
+  "title",
+] as const;
+
+const LEAD_KOLONLARI = "id, stage, source, estimated_value, next_action_date, notes";
+const KISI_KOLONLARI = LEAD_KISI_ALANLARI.join(", ");
+const ATAYAN = "assignee:team_members!leads_assigned_to_fkey(full_name)";
+
 export const LEAD_SELECT =
-  "id, stage, source, estimated_value, next_action_date, notes, " +
-  "contact:contacts(id, full_name, organization), " +
-  "assignee:team_members!leads_assigned_to_fkey(full_name)";
+  `${LEAD_KOLONLARI}, contact:contacts(${KISI_KOLONLARI}), ${ATAYAN}`;
 
 /** Arama kişi alanlarında filtrelediği için ilişki iç birleşim olmak zorunda. */
 export const LEAD_SELECT_ARAMA =
-  "id, stage, source, estimated_value, next_action_date, notes, " +
-  "contact:contacts!inner(id, full_name, organization), " +
-  "assignee:team_members!leads_assigned_to_fkey(full_name)";
+  `${LEAD_KOLONLARI}, contact:contacts!inner(${KISI_KOLONLARI}), ${ATAYAN}`;
 
 /** Özet kutuları ve kolon sayıları için gereken en küçük satır. */
 export const LEAD_OZET_SELECT = "stage, estimated_value, next_action_date";
