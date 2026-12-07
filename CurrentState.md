@@ -2,6 +2,9 @@
 
 > Her işlem sonunda güncellenir. Son güncelleme: 2026-12-07
 
+### Son İşlem — Sessiz 1000 satır kesmesine karşı sayfalama (2026-12-07)
+Leadler panosu bütün lead'leri limitsiz tek sorguda çekiyordu; PostgREST 1000 satırda kesiyor ve bunu HATA OLARAK BİLDİRMİYOR, yani 169 lead eşiğe yürürken pano sessizce eksik kart ve eksik pipeline toplamı gösterecekti. Pano artık aşama başına ilk 25 kartı alıp "daha fazla yükle" ile büyüyor, sayı ve toplamlar bütün lead'lerin üç kolonluk hafif kopyasından ayrıca hesaplanıyor (yüklenen karttan değil), arama da sunucuya taşındı — yoksa sayfalanmış kart arasında arama "sonuç yok" demeye başlardı. Aynı desen 11 sayfa + 2 açılır listede daha vardı: hepsi ortak `fetchAllRows` yardımcısından geçiyor (hatayı yutmaz, günlüğe yazar, kararlı sıralama ister); dashboard'un pipeline/dönüşüm kartları satır çekmek yerine veritabanı sayımına döndü. Lead select'i artık tek bir alan listesinden kuruluyor ve test kartın kaynağından okuduğu `lead.contact.X` alanlarını çıkarıp hepsinin select'te olmasını şart koşuyor — #49'un eklediği telefon/e-posta/görev alanları sayfalama sorgusundan sessizce düşmesin. 18 yeni test (toplam 133), build temiz. Canlı veriyle doğrulanmadı — .env erişimi yok.
+
 ### Son İşlem — Lead kartında iletişim bilgisi (2026-12-07)
 Leadler sayfası `contacts`'tan yalnızca ad ve kurum çekiyordu; 160 katılımcı lead olarak aktarıldıktan sonra aramak için her lead'de kişi kaydına gitmek gerekiyordu. Sorguya `phone`, `email`, `title` eklendi; kartta görev adın altında, telefon ve e-posta tek tıkla aranabilir/yazılabilir bağlantı olarak duruyor. `lib/utils`'e `formatPhone` + `telHref` eklendi (5321234567 → "0532 123 45 67", bağlantı `tel:+90…`); tanımadığı biçimi değiştirmeden gösteriyor, çünkü yanlış numara çevirtmektense ham hali görünmeli.
 

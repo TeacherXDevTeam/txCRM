@@ -1,0 +1,119 @@
+/**
+ * Lead arama filtresi.
+ *
+ * Arama sunucuya taşındı: PostgREST'in `or()` filtresi virgül ve parantezle
+ * ayrıştırıldığı için kullanıcının yazdığı metin doğrudan gömülürse filtre
+ * bozulur (ör. "Ahmet, Mehmet" iki ayrı koşula bölünür).
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, it, expect } from "vitest";
+import {
+  aramaFiltresi,
+  leadSiralama,
+  LEAD_SELECT,
+  LEAD_SELECT_ARAMA,
+  LEAD_KISI_ALANLARI,
+} from "@/components/leads/lead-query";
+
+describe("aramaFiltresi", () => {
+  it("iki alanı da ilike ile tarar", () => {
+    expect(aramaFiltresi("ahmet")).toBe(
+      'full_name.ilike."%ahmet%",organization.ilike."%ahmet%"',
+    );
+  });
+
+  it("virgülü değerin içinde bırakır, filtreyi bölmez", () => {
+    // Tırnak içinde kaldığı için PostgREST ayrıştırıcısı iki koşul görmez.
+    expect(aramaFiltresi("Ahmet, Mehmet")).toBe(
+      'full_name.ilike."%Ahmet, Mehmet%",organization.ilike."%Ahmet, Mehmet%"',
+    );
+  });
+
+  it("çift tırnak ve ters bölüyü atar", () => {
+    expect(aramaFiltresi('a"b\\c')).toBe(
+      'full_name.ilike."%abc%",organization.ilike."%abc%"',
+    );
+  });
+
+  it("baştaki ve sondaki boşlukları kırpar", () => {
+    expect(aramaFiltresi("  koleji  ")).toContain('"%koleji%"');
+  });
+
+  it("parantezi değerin içinde bırakır", () => {
+    expect(aramaFiltresi("A (B)")).toBe(
+      'full_name.ilike."%A (B)%",organization.ilike."%A (B)%"',
+    );
+  });
+});
+
+describe("leadSiralama", () => {
+  it("created_at'ten sonra id ile kırar — sayfalama kararlı olsun", () => {
+    // Toplu aktarımda yüzlerce lead aynı created_at damgasını taşıyabiliyor;
+    // tek kolonla sıralanan sayfalamada satırlar tekrarlanır veya kaybolur.
+    const cagrilar: Array<[string, boolean]> = [];
+    const sahteSorgu = {
+      order(kolon: string, { ascending }: { ascending: boolean }) {
+        cagrilar.push([kolon, ascending]);
+        return this;
+      },
+    };
+    leadSiralama(sahteSorgu);
+    expect(cagrilar).toEqual([["created_at", false], ["id", false]]);
+  });
+});
+
+describe("lead select tanımları", () => {
+  it("arama sürümü kişi ilişkisini iç birleşim yapar", () => {
+    // Kişi alanlarında filtrelenecekse ilişki !inner olmak zorunda.
+    expect(LEAD_SELECT_ARAMA).toContain("contact:contacts!inner(");
+    expect(LEAD_SELECT).not.toContain("!inner");
+  });
+
+  it("iki sürüm aynı kolonları getirir", () => {
+    expect(LEAD_SELECT_ARAMA.replace("!inner", "")).toBe(LEAD_SELECT);
+  });
+});
+
+/*
+ * Select ile kartın okuduğu alanlar ayrışırsa SESSİZ gerileme olur: sorgu
+ * alanı getirmez, `lead.contact.phone` undefined olur, `{... && ...}` koşulu
+ * bloğu hiç basmaz. type-check yakalamaz, çünkü sayfa sonucu
+ * `as unknown as LeadCardData[]` ile cast ediliyor. Bu yüzden bağı test tutar.
+ */
+describe("lead select — kartın okuduğu alanları kapsar", () => {
+  const kartKaynagi = readFileSync(
+    join(__dirname, "..", "components", "leads", "lead-card.tsx"),
+    "utf8",
+  );
+  const kartinOkudugu = [
+    ...new Set([...kartKaynagi.matchAll(/lead\.contact\.(\w+)/g)].map((m) => m[1])),
+  ];
+
+  it("kartta gerçekten okunan alan bulunuyor (test boşa çalışmasın)", () => {
+    expect(kartinOkudugu).toContain("full_name");
+  });
+
+  it("kartın okuduğu her alan select'te var", () => {
+    const eksikler = kartinOkudugu.filter(
+      (alan) => !(LEAD_KISI_ALANLARI as readonly string[]).includes(alan),
+    );
+    expect(eksikler).toEqual([]);
+  });
+
+  it("alan listesinin tamamı iki select'e de giriyor", () => {
+    for (const alan of LEAD_KISI_ALANLARI) {
+      expect(LEAD_SELECT).toContain(alan);
+      expect(LEAD_SELECT_ARAMA).toContain(alan);
+    }
+  });
+
+  it("iletişim alanları select'te duruyor", () => {
+    // PR #49 kartta telefon/e-posta/görev gösteriyor; sorgudan düşerse
+    // özellik sessizce geri alınmış olur.
+    for (const alan of ["phone", "email", "title"]) {
+      expect(LEAD_SELECT).toContain(alan);
+      expect(LEAD_SELECT_ARAMA).toContain(alan);
+    }
+  });
+});

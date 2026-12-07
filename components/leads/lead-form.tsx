@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -49,8 +50,17 @@ export function LeadForm({ lead, defaultStage = "yeni_baglanti", onClose }: Lead
 
   useEffect(() => {
     const supabase = createClient();
-    supabase.from("contacts").select("id, full_name, organization").order("full_name").then(({ data }) => {
-      setContacts((data as unknown as ContactOption[]) ?? []);
+    /*
+     * Kişi listesi tam olmak zorunda: PostgREST 1000 satırda sessizce kesince
+     * listede olmayan kişiye lead açılamaz hale geliyordu. Sayfalanarak çekilir.
+     * (Kişi sayısı büyüdüğünde doğru çözüm aranabilir seçim alanı.)
+     */
+    fetchAllRows((bas, son) =>
+      supabase.from("contacts").select("id, full_name, organization")
+        .order("full_name").order("id").range(bas, son),
+      { etiket: "lead-form/contacts" },
+    ).then(({ rows }) => {
+      setContacts(rows as unknown as ContactOption[]);
     });
     supabase.from("team_members").select("id, full_name").eq("is_active", true).order("full_name").then(({ data }) => {
       setMembers((data as unknown as MemberOption[]) ?? []);
