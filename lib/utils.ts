@@ -44,3 +44,36 @@ export function formatCurrency(amount: number): string {
     minimumFractionDigits: 0,
   }).format(amount);
 }
+
+/**
+ * Telefonu 10 haneli yerel numaraya indirger (5321234567); tanıyamazsa null.
+ * formatPhone ve telHref'in ORTAK kaynağı — ikisi aynı şeyi "tanımalı".
+ */
+function yerelNumara(phone: string): string | null {
+  const b = phone.replace(/\D/g, "");
+  if (b.length === 10) return b;
+  if (b.length === 11 && b.startsWith("0")) return b.slice(1);
+  if (b.length === 12 && b.startsWith("90")) return b.slice(2);
+  if (b.length === 13 && b.startsWith("090")) return b.slice(3);
+  return null;
+}
+
+/**
+ * Türkiye numarasını okunur hale getirir: 5321234567 → "0532 123 45 67".
+ * Tanımadığı bir biçim gelirse DEĞİŞTİRMEDEN döndürür — veri uydurmaktansa
+ * ham hali görünsün, kullanıcı yanlış numara çevirmesin.
+ */
+export function formatPhone(phone: string): string {
+  const on = yerelNumara(phone);
+  if (!on) return phone;
+  return `0${on.slice(0, 3)} ${on.slice(3, 6)} ${on.slice(6, 8)} ${on.slice(8)}`;
+}
+
+/**
+ * `tel:` bağlantısı için E.164 (+90...). Tanıyamazsa boşlukları atıp ham hali
+ * döndürür; çevrilebilir bir şey kalsın.
+ */
+export function telHref(phone: string): string {
+  const on = yerelNumara(phone);
+  return on ? `tel:+90${on}` : `tel:${phone.replace(/\s/g, "")}`;
+}
