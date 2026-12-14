@@ -11,6 +11,9 @@ import { URUN_ETIKET, urunleriCoz, type Urun } from "@/components/leads/lead-uru
 
 export interface LeadCardData {
   id: string;
+  /** Düzenleme formu doldurmak için ham id'leri okuyor — ilişki değil. */
+  contact_id: string;
+  assigned_to: string | null;
   stage: string;
   source: string;
   estimated_value: number | null;
@@ -172,7 +175,7 @@ export function LeadCard({ lead, canWrite, stages }: LeadCardProps) {
       </div>
 
       {showEdit && (
-        <LeadForm lead={lead as any} onClose={() => setShowEdit(false)} />
+        <LeadForm lead={lead} onClose={() => setShowEdit(false)} />
       )}
     </>
   );

@@ -2,6 +2,9 @@
 
 > Her işlem sonunda güncellenir. Son güncelleme: 2026-12-07
 
+### Son İşlem — Lead düzenlemede kişi ve atama kaybı (2026-12-14)
+Kullanıcı "güncellerken kişiyi tekrar seçmem gerekiyor" dedi; bakınca sorun daha genişti. Kart forma `LeadCardData` geçiyor ama form veritabanı satırı bekliyordu ve arada `as any` vardı; `contact_id` gelmediği için form kişiyi boş gösterip yeniden seçmeye zorluyor, `assigned_to` gelmediği için de kaydedince atama SESSİZCE null oluyordu. İki kolon select'e ve `LeadCardData`'ya eklendi, formun prop tipi gerçekten geçilen şekli anlatan `LeadFormVerisi` oldu ve iki çağrı yerindeki cast kaldırıldı — artık alan eksilirse type-check yakalıyor (kanıtlandı: `contact_id` tipten düşünce iki dosyada TS2741). Tip kolonun SORGUDAN düşmesini yakalayamadığı için koruma testi forma da genişletildi; `contact_id` select'ten çıkarılınca 2 test kırılıyor.
+
 ### Son İşlem — Lead'e ürün alanı ve filtresi (2026-12-14)
 Leadlere TeacherX/StudentX boyutu eklendi: `leads.urunler urun_enum[]`, GIN indeksli, `NOT NULL DEFAULT '{}'` — boş dizi "seçilmemiş" demek, mevcut 169 leade varsayım yapılmadı. Çoklu seçim tercih edildi (bir okul ikisini birden konuşabiliyor), bu yüzden filtre `&&` ile çalışıyor: "TeacherX" süzmesi "ikisi birden" işaretli leadleri de getiriyor; yerel Postgres'te ölçüldü ve GIN indeksinin kullanıldığı `explain` ile doğrulandı. EN ÖNEMLİ TASARIM KARARI: filtre URL parametresinde (`?urun=`), bileşen durumunda değil — özet kutuları ve kolon sayıları sunucuda bütün satırlardan hesaplandığı için, filtre yalnız tarayıcıda yaşasaydı pano "169 lead" derken 40 kart gösterirdi. Aynı sebeple "daha fazla yükle" ve arama da aynı filtreyi uyguluyor; arama efektinde `suz` bağımlılığı atlanınca filtre değişiminde eski sonuçların kaldığını lint yakaladı. Koruma testi kişi alanlarından lead alanlarına genişletildi: `urunler` select'ten düşerse 2 test kırılıyor (ölçüldü).
 
