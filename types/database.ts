@@ -133,6 +133,7 @@ export interface Database {
           estimated_value: number | null;
           next_action_date: string | null;
           reminder_sent: boolean;
+          urunler: ("teacherx" | "studentx")[];
           notes: string | null;
           created_at: string;
           updated_at: string;
@@ -146,6 +147,7 @@ export interface Database {
           estimated_value?: number | null;
           next_action_date?: string | null;
           reminder_sent?: boolean;
+          urunler?: ("teacherx" | "studentx")[];
           notes?: string | null;
         };
         Relationships: [];
@@ -158,6 +160,7 @@ export interface Database {
           estimated_value?: number | null;
           next_action_date?: string | null;
           reminder_sent?: boolean;
+          urunler?: ("teacherx" | "studentx")[];
           notes?: string | null;
         };
       };

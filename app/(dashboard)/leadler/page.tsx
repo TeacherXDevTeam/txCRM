@@ -11,11 +11,26 @@ import {
   leadSiralama,
 } from "@/components/leads/lead-query";
 import { leadOzetiKur, type LeadOzetSatiri } from "@/components/leads/lead-ozeti";
+import { filtreyiCoz, urunFiltresiUygula } from "@/components/leads/lead-urun";
 
 export const metadata = { title: "Leadler — TeacherX CRM" };
 
-export default async function LeadlerPage() {
+export default async function LeadlerPage({
+  searchParams,
+}: {
+  searchParams?: { urun?: string | string[] };
+}) {
   const supabase = createClient();
+
+  /*
+   * Ürün filtresi URL'de taşınıyor, bileşen durumunda değil. Sebebi:
+   * özet kutuları ve kolon sayıları BURADA, bütün satırlardan hesaplanıyor.
+   * Filtre yalnız tarayıcıda yaşasaydı sayılar süzülmemiş kalır, pano
+   * "169 lead" derken 40 kart gösterirdi.
+   */
+  const urunFiltresi = filtreyiCoz(searchParams?.urun);
+  const suz = <T extends Parameters<typeof urunFiltresiUygula>[0]>(s: T) =>
+    urunFiltresiUygula(s, urunFiltresi);
 
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -30,13 +45,13 @@ export default async function LeadlerPage() {
    */
   const [ozetSonuc, listeSonuc, { data: memberRaw }, ...asamaSonuclari] = await Promise.all([
     fetchAllRows<LeadOzetSatiri>((bas, son) =>
-      leadSiralama(supabase.from("leads").select(LEAD_OZET_SELECT)).range(bas, son),
+      leadSiralama(suz(supabase.from("leads").select(LEAD_OZET_SELECT))).range(bas, son),
       { etiket: "leadler/ozet" },
     ),
-    leadSiralama(supabase.from("leads").select(LEAD_SELECT)).range(0, LISTE_SAYFA - 1),
+    leadSiralama(suz(supabase.from("leads").select(LEAD_SELECT))).range(0, LISTE_SAYFA - 1),
     supabase.from("team_members").select("role").eq("id", user?.id ?? "").single(),
     ...ALL_STAGES.map((s) =>
-      leadSiralama(supabase.from("leads").select(LEAD_SELECT).eq("stage", s.key))
+      leadSiralama(suz(supabase.from("leads").select(LEAD_SELECT).eq("stage", s.key)))
         .range(0, KANBAN_SAYFA - 1),
     ),
   ]);
@@ -70,6 +85,7 @@ export default async function LeadlerPage() {
         ozet={ozet}
         veriHatasi={veriHatasi}
         canWrite={canWrite}
+        urunFiltresi={urunFiltresi}
       />
     </div>
   );

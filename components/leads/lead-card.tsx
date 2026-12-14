@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { LeadForm } from "@/components/leads/lead-form";
 import { SOURCE_LABEL } from "@/components/leads/lead-stage-config";
 import { formatCurrency, formatDate, formatPhone, telHref } from "@/lib/utils";
+import { URUN_ETIKET, urunleriCoz, type Urun } from "@/components/leads/lead-urun";
 
 export interface LeadCardData {
   id: string;
@@ -23,8 +24,19 @@ export interface LeadCardData {
     email: string | null;
     title: string | null;
   };
+  /** Boş dizi = ürün seçilmemiş. Sorgudan düşerse urunleriCoz boş liste verir. */
+  urunler: Urun[] | null;
   assignee: { full_name: string } | null;
 }
+
+/**
+ * TeacherX kırmızısı marka rehberinden (#E70917 ailesi). StudentX için
+ * onaylı bir marka rengi elimde yok; indigo GEÇİCİ, ayırt etsin diye.
+ */
+const URUN_ROZET: Record<Urun, string> = {
+  teacherx: "bg-red-50 text-red-700 border-red-200",
+  studentx: "bg-indigo-50 text-indigo-700 border-indigo-200",
+};
 
 interface LeadCardProps {
   lead: LeadCardData;
@@ -118,11 +130,21 @@ export function LeadCard({ lead, canWrite, stages }: LeadCardProps) {
           )}
         </div>
 
-        {/* Source */}
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">
-            {SOURCE_LABEL[lead.source] ?? lead.source}
-          </span>
+        {/* Source + ürün */}
+        <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center gap-1 flex-wrap min-w-0">
+            <span className="text-xs text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">
+              {SOURCE_LABEL[lead.source] ?? lead.source}
+            </span>
+            {urunleriCoz(lead.urunler).map((u) => (
+              <span
+                key={u}
+                className={`text-xs px-1.5 py-0.5 rounded border font-medium ${URUN_ROZET[u]}`}
+              >
+                {URUN_ETIKET[u]}
+              </span>
+            ))}
+          </div>
           {canWrite && (
             <div className="flex items-center gap-1">
               <button onClick={() => setShowEdit(true)} className="p-1 text-gray-400 hover:text-blue-600 transition-colors" title="Düzenle">

@@ -21,6 +21,11 @@ import {
   type LeadStage,
 } from "@/components/leads/lead-query";
 import { leadOzetiKur, kapandiMi, type LeadOzeti } from "@/components/leads/lead-ozeti";
+import {
+  FILTRE_SECENEKLERI,
+  urunFiltresiUygula,
+  type UrunFiltresi,
+} from "@/components/leads/lead-urun";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 interface LeadsBoardProps {
@@ -32,6 +37,8 @@ interface LeadsBoardProps {
   ozet: LeadOzeti;
   veriHatasi: string | null;
   canWrite: boolean;
+  /** URL'den gelen ürün filtresi. Sunucu sorguları da bununla süzüldü. */
+  urunFiltresi: UrunFiltresi;
 }
 
 type AramaSonucu = {
@@ -40,7 +47,10 @@ type AramaSonucu = {
   kesildi: boolean;
 };
 
-export function LeadsBoard({ kolonlar, listeSatirlari, ozet, veriHatasi, canWrite }: LeadsBoardProps) {
+export function LeadsBoard({
+  kolonlar, listeSatirlari, ozet, veriHatasi, canWrite, urunFiltresi,
+}: LeadsBoardProps) {
+  const router = useRouter();
   const [view, setView]            = useState<"kanban" | "list">("kanban");
   const [showForm, setShowForm]    = useState(false);
   const [defaultStage, setDefault] = useState("yeni_baglanti");
@@ -61,6 +71,16 @@ export function LeadsBoard({ kolonlar, listeSatirlari, ozet, veriHatasi, canWrit
   useEffect(() => { setKartlar(kolonlar); }, [kolonlar]);
   useEffect(() => { setListe(listeSatirlari); }, [listeSatirlari]);
 
+  /*
+   * Sunucudaki ilk sayfalar süzülmüş geldi; "daha fazla yükle" ve arama
+   * AYNI filtreyi uygulamazsa süzülmemiş kartlar listeye sızar.
+   */
+  const suz = useCallback(
+    <T extends Parameters<typeof urunFiltresiUygula>[0]>(s: T) =>
+      urunFiltresiUygula(s, urunFiltresi),
+    [urunFiltresi],
+  );
+
   const aramaTerimi = search.trim();
   const aramaAktif  = aramaTerimi.length >= ARAMA_EN_AZ_KARAKTER;
 
@@ -77,9 +97,9 @@ export function LeadsBoard({ kolonlar, listeSatirlari, ozet, veriHatasi, canWrit
     const zamanlayici = setTimeout(async () => {
       const supabase = createClient();
       const { data, count, error } = await leadSiralama(
-        supabase
+        suz(supabase
           .from("leads")
-          .select(LEAD_SELECT_ARAMA, { count: "exact" })
+          .select(LEAD_SELECT_ARAMA, { count: "exact" }))
           // Gömülü kaynağa filtre takma adı üzerinden verilir (select'te
           // `contact:contacts!inner`), tablo adı üzerinden değil.
           .or(aramaFiltresi(aramaTerimi), { referencedTable: "contact" }),
@@ -98,7 +118,9 @@ export function LeadsBoard({ kolonlar, listeSatirlari, ozet, veriHatasi, canWrit
     }, 250);
 
     return () => { iptal = true; clearTimeout(zamanlayici); };
-  }, [aramaTerimi, aramaAktif]);
+  // `suz` bağımlılıkta OLMAK ZORUNDA: ürün filtresi değiştiğinde arama
+  // yeniden koşmazsa ekranda süzülmemiş eski sonuçlar kalır.
+  }, [aramaTerimi, aramaAktif, suz]);
 
   // Arama sırasında özet, eşleşen satırlardan hesaplanır.
   const gosterilenOzet = useMemo(
@@ -133,7 +155,7 @@ export function LeadsBoard({ kolonlar, listeSatirlari, ozet, veriHatasi, canWrit
     setYukleniyor((o) => ({ ...o, [stage]: true }));
     const supabase = createClient();
     const { data, error } = await leadSiralama(
-      supabase.from("leads").select(LEAD_SELECT).eq("stage", stage),
+      suz(supabase.from("leads").select(LEAD_SELECT).eq("stage", stage)),
     ).range(mevcut.length, mevcut.length + KANBAN_SAYFA - 1);
     setYukleniyor((o) => ({ ...o, [stage]: false }));
     if (error) { setHata(`Kartlar yüklenemedi: ${error.message}`); return; }
@@ -146,7 +168,7 @@ export function LeadsBoard({ kolonlar, listeSatirlari, ozet, veriHatasi, canWrit
     setListeYukleniyor(true);
     const supabase = createClient();
     const { data, error } = await leadSiralama(
-      supabase.from("leads").select(LEAD_SELECT),
+      suz(supabase.from("leads").select(LEAD_SELECT)),
     ).range(liste.length, liste.length + LISTE_SAYFA - 1);
     setListeYukleniyor(false);
     if (error) { setHata(`Liste yüklenemedi: ${error.message}`); return; }
@@ -218,6 +240,29 @@ export function LeadsBoard({ kolonlar, listeSatirlari, ozet, veriHatasi, canWrit
             <Loader2 className="h-4 w-4 animate-spin text-gray-400 absolute right-3 top-1/2 -translate-y-1/2" />
           )}
         </div>
+        {/*
+          * Filtre URL'ye yazılıyor: sunucu sayfası yeniden render olup özet
+          * kutularını ve kolon sayılarını da aynı filtreyle hesaplasın.
+          * Bileşen durumunda tutsaydık sayılar süzülmemiş kalırdı.
+          */}
+        <div className="flex rounded-md border border-gray-200 overflow-hidden shrink-0">
+          {FILTRE_SECENEKLERI.map((s) => {
+            const aktif = s.deger === urunFiltresi;
+            return (
+              <button
+                key={s.deger ?? "hepsi"}
+                onClick={() => router.push(s.deger ? `/leadler?urun=${s.deger}` : "/leadler")}
+                aria-pressed={aktif}
+                className={`px-3 py-1.5 text-sm whitespace-nowrap transition-colors ${
+                  aktif ? "bg-blue-600 text-white" : "bg-white text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                {s.etiket}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex items-center gap-2">
           <div className="flex rounded-md border border-gray-200 overflow-hidden">
             <button

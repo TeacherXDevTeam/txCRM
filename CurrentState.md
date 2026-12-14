@@ -2,6 +2,9 @@
 
 > Her işlem sonunda güncellenir. Son güncelleme: 2026-12-07
 
+### Son İşlem — Lead'e ürün alanı ve filtresi (2026-12-14)
+Leadlere TeacherX/StudentX boyutu eklendi: `leads.urunler urun_enum[]`, GIN indeksli, `NOT NULL DEFAULT '{}'` — boş dizi "seçilmemiş" demek, mevcut 169 leade varsayım yapılmadı. Çoklu seçim tercih edildi (bir okul ikisini birden konuşabiliyor), bu yüzden filtre `&&` ile çalışıyor: "TeacherX" süzmesi "ikisi birden" işaretli leadleri de getiriyor; yerel Postgres'te ölçüldü ve GIN indeksinin kullanıldığı `explain` ile doğrulandı. EN ÖNEMLİ TASARIM KARARI: filtre URL parametresinde (`?urun=`), bileşen durumunda değil — özet kutuları ve kolon sayıları sunucuda bütün satırlardan hesaplandığı için, filtre yalnız tarayıcıda yaşasaydı pano "169 lead" derken 40 kart gösterirdi. Aynı sebeple "daha fazla yükle" ve arama da aynı filtreyi uyguluyor; arama efektinde `suz` bağımlılığı atlanınca filtre değişiminde eski sonuçların kaldığını lint yakaladı. Koruma testi kişi alanlarından lead alanlarına genişletildi: `urunler` select'ten düşerse 2 test kırılıyor (ölçüldü).
+
 ### Son İşlem — Atama listesine hesapsız üye (2026-12-09)
 Leadler'deki "Atanan kişi" listesi `team_members`'tan geliyordu ve `team_members.id → auth.users(id)` olduğu için bir ismi listeye koymanın tek yolu o kişiye Auth hesabı açmaktı; ekipte hesabı olmayan ama lead sorumlusu seçilmesi gereken kişiler var. Migrasyon bu bağı kaldırıyor (kısıt adı tahmin edilmiyor, katalogdan bulunup kaldırıldıktan sonra gerçekten gittiği doğrulanıyor) ve `email`'i NULL kabul ediyor — e-postası boş satır "giriş yapamayan, yalnız atama listesinde seçilebilen isim" demek. Yerelde ölçüldü: member yalnız kendi lead'ini, admin hepsini görüyor, hesapsız satır RLS'i değiştirmiyor; ancak Admin API hesap yaratırken id seçilebildiği için yer tutucular en düşük rolle ('viewer') açılıyor. İsimleri ekleyen SQL kişisel ad içerdiği için repoya girmiyor.
 
