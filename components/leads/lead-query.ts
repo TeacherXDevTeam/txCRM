@@ -41,6 +41,9 @@ export const LEAD_KISI_ALANLARI = [
 export const LEAD_ALANLARI = [
   "id", "stage", "source", "estimated_value",
   "next_action_date", "notes", "urunler",
+  // Düzenleme formu bu ikisini okuyor. Gelmezlerse form kişiyi boş
+  // gösterip yeniden seçmeye zorlar, atamayı da sessizce null yazar.
+  "contact_id", "assigned_to",
 ] as const;
 
 const LEAD_KOLONLARI = LEAD_ALANLARI.join(", ");

@@ -152,3 +152,39 @@ describe("lead select — kartın okuduğu lead alanlarını kapsar", () => {
     expect(LEAD_SELECT_ARAMA).toContain("urunler");
   });
 });
+
+/*
+ * Düzenleme formu da lead alanı okuyor ve o da cast'lenmiş veriyle besleniyor.
+ * `contact_id` ile `assigned_to` select'te yokken form kişiyi boş gösterip her
+ * düzenlemede yeniden seçmeye zorluyordu, atamayı da kaydederken null yazıyordu
+ * — ikisi de sessizce. Tip artık çağrı yerlerini koruyor ama kolonun SORGUDAN
+ * düşmesini yakalayamaz (sayfa `as unknown as LeadCardData[]` ile cast ediyor).
+ */
+describe("lead select — düzenleme formunun okuduğu alanları kapsar", () => {
+  const formKaynagi = readFileSync(
+    join(__dirname, "..", "components", "leads", "lead-form.tsx"),
+    "utf8",
+  );
+  const formunOkudugu = [
+    ...new Set([...formKaynagi.matchAll(/\blead\??\.([a-z_]+)/g)].map((m) => m[1])),
+  ];
+
+  it("formda gerçekten lead alanı okunuyor (test boşa çalışmasın)", () => {
+    expect(formunOkudugu).toContain("contact_id");
+    expect(formunOkudugu).toContain("assigned_to");
+  });
+
+  it("formun okuduğu her alan select'te var", () => {
+    const eksikler = formunOkudugu.filter(
+      (alan) => !(LEAD_ALANLARI as readonly string[]).includes(alan),
+    );
+    expect(eksikler).toEqual([]);
+  });
+
+  it("formu dolduran iki kimlik alanı iki select'te de duruyor", () => {
+    for (const alan of ["contact_id", "assigned_to"]) {
+      expect(LEAD_SELECT).toContain(alan);
+      expect(LEAD_SELECT_ARAMA).toContain(alan);
+    }
+  });
+});

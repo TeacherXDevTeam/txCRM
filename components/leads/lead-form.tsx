@@ -17,8 +17,32 @@ type Lead = Database["public"]["Tables"]["leads"]["Row"];
 interface ContactOption { id: string; full_name: string; organization: string | null }
 interface MemberOption  { id: string; full_name: string }
 
+/**
+ * Formun DÜZENLEME için lead'den okuduğu alanlar.
+ *
+ * Eskiden burada veritabanı satırı (`Lead`) isteniyordu, ama çağıran yerler
+ * karttan gelen `LeadCardData`'yı `as any` ile geçiyordu. O cast iki alanın
+ * eksikliğini gizliyordu: `contact_id` gelmediği için form kişiyi boş gösterip
+ * her düzenlemede yeniden seçmeye zorluyor, `assigned_to` gelmediği için de
+ * kaydedince atama sessizce null oluyordu.
+ *
+ * Tip artık gerçekten geçilen şekli anlatıyor; iki çağrı yerinde de cast yok,
+ * yani alan eksilirse type-check yakalar.
+ */
+export interface LeadFormVerisi {
+  id: string;
+  contact_id: string;
+  stage: string;
+  assigned_to: string | null;
+  source: string;
+  estimated_value: number | null;
+  next_action_date: string | null;
+  notes: string | null;
+  urunler: Urun[] | null;
+}
+
 interface LeadFormProps {
-  lead?: Lead;
+  lead?: LeadFormVerisi;
   defaultStage?: string;
   onClose: () => void;
 }

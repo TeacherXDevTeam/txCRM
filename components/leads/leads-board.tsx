@@ -498,7 +498,7 @@ function ListRowActions({ lead }: { lead: LeadCardData }) {
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
-      {showEdit && <LeadForm lead={lead as any} onClose={() => setShowEdit(false)} />}
+      {showEdit && <LeadForm lead={lead} onClose={() => setShowEdit(false)} />}
     </>
   );
 }
