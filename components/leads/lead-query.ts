@@ -37,7 +37,13 @@ export const LEAD_KISI_ALANLARI = [
   "title",
 ] as const;
 
-const LEAD_KOLONLARI = "id, stage, source, estimated_value, next_action_date, notes";
+/** Kartın lead'in kendisinden gösterdiği alanlar (kişi alanları ayrı). */
+export const LEAD_ALANLARI = [
+  "id", "stage", "source", "estimated_value",
+  "next_action_date", "notes", "urunler",
+] as const;
+
+const LEAD_KOLONLARI = LEAD_ALANLARI.join(", ");
 const KISI_KOLONLARI = LEAD_KISI_ALANLARI.join(", ");
 const ATAYAN = "assignee:team_members!leads_assigned_to_fkey(full_name)";
 

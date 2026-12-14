@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { URUNLER, URUN_ETIKET, urunleriCoz, type Urun } from "@/components/leads/lead-urun";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,12 @@ export function LeadForm({ lead, defaultStage = "yeni_baglanti", onClose }: Lead
   });
   function setNew(field: string, value: string) {
     setNewContact((prev) => ({ ...prev, [field]: value }));
+  }
+
+  // urunler dizi olduğu için düz `form` kaydının dışında tutuluyor.
+  const [urunler, setUrunler] = useState<Urun[]>(() => urunleriCoz(lead?.urunler));
+  function urunDegistir(u: Urun) {
+    setUrunler((o) => (o.includes(u) ? o.filter((x) => x !== u) : [...o, u]));
   }
 
   const [form, setForm] = useState({
@@ -109,6 +116,7 @@ export function LeadForm({ lead, defaultStage = "yeni_baglanti", onClose }: Lead
       estimated_value:  form.estimated_value ? parseFloat(form.estimated_value) : null,
       next_action_date: form.next_action_date || null,
       notes:            form.notes.trim() || null,
+      urunler,
     };
 
     if (lead) {
@@ -236,6 +244,35 @@ export function LeadForm({ lead, defaultStage = "yeni_baglanti", onClose }: Lead
                 <option key={m.id} value={m.id}>{m.full_name}</option>
               ))}
             </Select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Ürün</label>
+            <div className="flex flex-wrap gap-2">
+              {URUNLER.map((u) => {
+                const secili = urunler.includes(u);
+                return (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => urunDegistir(u)}
+                    aria-pressed={secili}
+                    className={`px-3 py-1.5 rounded-md border text-sm font-medium transition-colors ${
+                      secili
+                        ? "bg-blue-50 border-blue-400 text-blue-700"
+                        : "bg-white border-gray-300 text-gray-600 hover:border-gray-400"
+                    }`}
+                  >
+                    {URUN_ETIKET[u]}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-gray-400 mt-1">
+              {urunler.length === 0
+                ? "Seçilmedi — ikisi birden de seçilebilir."
+                : "Tekrar tıklayarak kaldırabilirsiniz."}
+            </p>
           </div>
 
           <div>

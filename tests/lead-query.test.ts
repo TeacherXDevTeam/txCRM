@@ -14,6 +14,7 @@ import {
   LEAD_SELECT,
   LEAD_SELECT_ARAMA,
   LEAD_KISI_ALANLARI,
+  LEAD_ALANLARI,
 } from "@/components/leads/lead-query";
 
 describe("aramaFiltresi", () => {
@@ -115,5 +116,39 @@ describe("lead select — kartın okuduğu alanları kapsar", () => {
       expect(LEAD_SELECT).toContain(alan);
       expect(LEAD_SELECT_ARAMA).toContain(alan);
     }
+  });
+});
+
+/*
+ * Aynı tuzak lead'in KENDİ alanları için de geçerli. `urunler` select'ten
+ * düşerse kart rozetleri basmaz, `urunleriCoz(undefined)` boş liste döndürür
+ * ve hiçbir şey hata vermez — ürün alanı sessizce yok olur.
+ */
+describe("lead select — kartın okuduğu lead alanlarını kapsar", () => {
+  const kartKaynagi = readFileSync(
+    join(__dirname, "..", "components", "leads", "lead-card.tsx"),
+    "utf8",
+  );
+  /** İlişkiler select'te ayrı yazılıyor, kolon listesinde aranmaz. */
+  const ILISKILER = ["contact", "assignee"];
+  const kartinOkudugu = [
+    ...new Set([...kartKaynagi.matchAll(/lead\.([a-z_]+)/g)].map((m) => m[1])),
+  ].filter((a) => !ILISKILER.includes(a));
+
+  it("kartta gerçekten lead alanı okunuyor (test boşa çalışmasın)", () => {
+    expect(kartinOkudugu).toContain("stage");
+    expect(kartinOkudugu.length).toBeGreaterThan(3);
+  });
+
+  it("kartın okuduğu her lead alanı select'te var", () => {
+    const eksikler = kartinOkudugu.filter(
+      (alan) => !(LEAD_ALANLARI as readonly string[]).includes(alan),
+    );
+    expect(eksikler).toEqual([]);
+  });
+
+  it("urunler iki select'te de duruyor", () => {
+    expect(LEAD_SELECT).toContain("urunler");
+    expect(LEAD_SELECT_ARAMA).toContain("urunler");
   });
 });
