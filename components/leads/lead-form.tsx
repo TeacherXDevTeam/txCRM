@@ -6,6 +6,12 @@ import { X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { URUNLER, URUN_ETIKET, urunleriCoz, type Urun } from "@/components/leads/lead-urun";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
+import { formatCurrency } from "@/lib/utils";
+import { ILLER_ALFABETIK } from "@/lib/iller";
+import {
+  FIYAT_SELECT, bosSecenek, doluSecenekler, secimiAta, secenekDegeri,
+  indirimYuzdesi, tahminiDeger, type FiyatSecenegi,
+} from "@/components/leads/lead-fiyat";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -41,6 +47,59 @@ export interface LeadFormVerisi {
   urunler: Urun[] | null;
 }
 
+/**
+ * Fiyat seçeneklerini yazar. Hata varsa mesajı, yoksa null döner.
+ *
+ * Sıra önemli:
+ *  1) Önce tüm seçimler düşürülür. lead_price_options'ta "bir lead'de en fazla
+ *     bir seçili satır" kısmi tekil indeksi var; satırlar tek tek yazılırken
+ *     geçici olarak iki seçili satır oluşup kısıt hatası verebiliyordu.
+ *  2) Formdan çıkarılan satırlar silinir.
+ *  3) Kalanlar upsert edilir. Sil-sonra-ekle yerine upsert, araya bir hata
+ *     girerse kayıtlı satırları silmiş olmamak için.
+ *
+ * Yeni satırlara id istemcide verilir: PostgREST toplu eklemede bütün
+ * nesnelerin aynı anahtarlara sahip olmasını şart koşuyor, id'li ve id'siz
+ * satırlar karışınca istek tümden reddediliyor.
+ */
+async function fiyatlariKaydet(
+  supabase: ReturnType<typeof createClient>,
+  leadId: string,
+  secenekler: FiyatSecenegi[],
+  mevcutLead: boolean,
+): Promise<string | null> {
+  const dolu = doluSecenekler(secenekler);
+
+  if (mevcutLead) {
+    const { error: temizleme } = await supabase
+      .from("lead_price_options").update({ is_selected: false }).eq("lead_id", leadId);
+    if (temizleme) return temizleme.message;
+
+    const kalanIdler = dolu.map((s) => s.id).filter((x): x is string => Boolean(x));
+    let silme = supabase.from("lead_price_options").delete().eq("lead_id", leadId);
+    if (kalanIdler.length) silme = silme.not("id", "in", `(${kalanIdler.join(",")})`);
+    const { error: silmeHatasi } = await silme;
+    if (silmeHatasi) return silmeHatasi.message;
+  }
+
+  if (dolu.length === 0) return null;
+
+  const satirlar = dolu.map((s, i) => ({
+    id:             s.id ?? crypto.randomUUID(),
+    lead_id:        leadId,
+    sort_order:     i,
+    name:           s.name.trim(),
+    user_count:     s.user_count.trim() || null,
+    content_count:  s.content_count,
+    list_price:     s.list_price,
+    discount_price: s.discount_price,
+    is_selected:    s.is_selected,
+  }));
+
+  const { error } = await supabase.from("lead_price_options").upsert(satirlar as never);
+  return error ? error.message : null;
+}
+
 interface LeadFormProps {
   lead?: LeadFormVerisi;
   defaultStage?: string;
@@ -57,11 +116,18 @@ export function LeadForm({ lead, defaultStage = "yeni_baglanti", onClose }: Lead
   // Kişi: mevcut listeden seç ("select") veya hızlı yeni kişi ekle ("new")
   const [contactMode, setContactMode] = useState<"select" | "new">("select");
   const [newContact, setNewContact] = useState({
-    full_name: "", organization: "", phone: "", contact_type: "potansiyel",
+    full_name: "", organization: "", phone: "", email: "", city: "",
+    contact_type: "potansiyel",
   });
   function setNew(field: string, value: string) {
     setNewContact((prev) => ({ ...prev, [field]: value }));
   }
+
+  /*
+   * Fiyat seçenekleri de diziye yazılıyor, çünkü leads tablosunda değil
+   * lead_price_options tablosunda duruyorlar. Düzenlemede ayrıca çekilir.
+   */
+  const [fiyatlar, setFiyatlar] = useState<FiyatSecenegi[]>([]);
 
   // urunler dizi olduğu için düz `form` kaydının dışında tutuluyor.
   const [urunler, setUrunler] = useState<Urun[]>(() => urunleriCoz(lead?.urunler));
@@ -96,11 +162,56 @@ export function LeadForm({ lead, defaultStage = "yeni_baglanti", onClose }: Lead
     supabase.from("team_members").select("id, full_name").eq("is_active", true).order("full_name").then(({ data }) => {
       setMembers((data as unknown as MemberOption[]) ?? []);
     });
-  }, []);
+
+    // Düzenlemede lead'in kayıtlı fiyat seçenekleri yüklenir.
+    if (lead) {
+      supabase
+        .from("lead_price_options")
+        .select(FIYAT_SELECT)
+        .eq("lead_id", lead.id)
+        .order("sort_order")
+        .then(({ data }) => {
+          setFiyatlar((data as unknown as FiyatSecenegi[]) ?? []);
+        });
+    }
+  }, [lead]);
 
   function set(field: string, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
   }
+
+  // --- Fiyat seçenekleri ---
+  function fiyatEkle() {
+    // İlk eklenen seçenek kendiliğinden seçili olur; tek seçenekte kullanıcıyı
+    // ayrıca işaretlemeye zorlamanın anlamı yok.
+    setFiyatlar((o) => [...o, { ...bosSecenek(), is_selected: o.length === 0 }]);
+  }
+  function fiyatSil(i: number) {
+    setFiyatlar((o) => {
+      const kalan = o.filter((_, j) => j !== i);
+      // Seçili satır silindiyse seçim ilk satıra geçer, yoksa lead değersiz kalır.
+      return kalan.length && !kalan.some((f) => f.is_selected) ? secimiAta(kalan, 0) : kalan;
+    });
+  }
+  function fiyatSec(i: number) {
+    setFiyatlar((o) => secimiAta(o, i));
+  }
+  function fiyatMetin(i: number, alan: "name" | "user_count", deger: string) {
+    setFiyatlar((o) => o.map((f, j) => (j === i ? { ...f, [alan]: deger } : f)));
+  }
+  function fiyatSayi(
+    i: number,
+    alan: "content_count" | "list_price" | "discount_price",
+    deger: string,
+  ) {
+    const sayi = deger.trim() === "" ? null : Number(deger);
+    setFiyatlar((o) =>
+      o.map((f, j) => (j === i ? { ...f, [alan]: Number.isFinite(sayi) ? sayi : null } : f)),
+    );
+  }
+
+  // Seçili seçenekten hesaplanan değer; null ise alan elle doldurulur.
+  const hesaplananDeger = tahminiDeger(fiyatlar);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -124,6 +235,8 @@ export function LeadForm({ lead, defaultStage = "yeni_baglanti", onClose }: Lead
           full_name:    newContact.full_name.trim(),
           organization: newContact.organization.trim() || null,
           phone:        newContact.phone.trim() || null,
+          email:        newContact.email.trim() || null,
+          city:         newContact.city || null,
           contact_type: newContact.contact_type as never,
         })
         .select("id")
@@ -132,24 +245,36 @@ export function LeadForm({ lead, defaultStage = "yeni_baglanti", onClose }: Lead
       contactId = (c as { id: string }).id;
     }
 
+    /*
+     * Tahmini değer, seçili fiyat seçeneğinden hesaplanır (kullanıcı sayısı ×
+     * birim fiyat). Seçenek yoksa ya da kullanıcı sayısı sayıya çevrilemiyorsa
+     * ("yaklaşık 100" gibi) elle girilen değere düşülür — alan o durumda
+     * düzenlenebilir kalıyor.
+     */
+    const hesaplanan = tahminiDeger(fiyatlar);
     const payload = {
       contact_id:       contactId,
       stage:            form.stage as Lead["stage"],
       assigned_to:      form.assigned_to || null,
       source:           form.source as Lead["source"],
-      estimated_value:  form.estimated_value ? parseFloat(form.estimated_value) : null,
+      estimated_value:  hesaplanan ?? (form.estimated_value ? parseFloat(form.estimated_value) : null),
       next_action_date: form.next_action_date || null,
       notes:            form.notes.trim() || null,
       urunler,
     };
 
+    let leadId = lead?.id ?? "";
     if (lead) {
       const { error } = await supabase.from("leads").update(payload).eq("id", lead.id);
       if (error) { setError(error.message); setLoading(false); return; }
     } else {
-      const { error } = await supabase.from("leads").insert(payload);
-      if (error) { setError(error.message); setLoading(false); return; }
+      const { data: yeni, error } = await supabase.from("leads").insert(payload).select("id").single();
+      if (error || !yeni) { setError(error?.message ?? "Lead oluşturulamadı."); setLoading(false); return; }
+      leadId = (yeni as { id: string }).id;
     }
+
+    const fiyatHatasi = await fiyatlariKaydet(supabase, leadId, fiyatlar, Boolean(lead));
+    if (fiyatHatasi) { setError(fiyatHatasi); setLoading(false); return; }
 
     router.refresh();
     onClose();
@@ -207,6 +332,20 @@ export function LeadForm({ lead, defaultStage = "yeni_baglanti", onClose }: Lead
                     placeholder="Telefon"
                   />
                 </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input
+                    type="email"
+                    value={newContact.email}
+                    onChange={(e) => setNew("email", e.target.value)}
+                    placeholder="E-posta"
+                  />
+                  <Select value={newContact.city} onChange={(e) => setNew("city", e.target.value)}>
+                    <option value="">İl seçin...</option>
+                    {ILLER_ALFABETIK.map((il) => (
+                      <option key={il} value={il}>{il}</option>
+                    ))}
+                  </Select>
+                </div>
                 <Select value={newContact.contact_type} onChange={(e) => setNew("contact_type", e.target.value)}>
                   <option value="potansiyel">Potansiyel</option>
                   <option value="okul_koordinatoru">Okul Koordinatörü</option>
@@ -240,15 +379,128 @@ export function LeadForm({ lead, defaultStage = "yeni_baglanti", onClose }: Lead
             </div>
           </div>
 
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-medium text-gray-700">Fiyat Seçenekleri</label>
+              <button
+                type="button"
+                onClick={fiyatEkle}
+                className="text-xs font-medium text-blue-600 hover:text-blue-700"
+              >
+                + Seçenek ekle
+              </button>
+            </div>
+
+            {fiyatlar.length === 0 ? (
+              <p className="text-xs text-gray-400">
+                Henüz seçenek yok. Tahmini değer aşağıdan elle girilebilir.
+              </p>
+            ) : (
+              <>
+                <p className="text-xs text-gray-500 mb-2">
+                  Satırlar birbirinin alternatifidir, toplanmaz. Okulun yöneldiği seçeneği
+                  işaretleyin — tahmini değer ondan hesaplanır.
+                </p>
+                <div className="space-y-2">
+                  {fiyatlar.map((f, i) => {
+                    const deger = secenekDegeri(f);
+                    const indirim = indirimYuzdesi(f);
+                    return (
+                      <div
+                        key={f.id ?? i}
+                        className={`rounded-lg border p-3 space-y-2 ${
+                          f.is_selected ? "border-blue-400 bg-blue-50/40" : "border-gray-200"
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name="secili-fiyat"
+                            checked={f.is_selected}
+                            onChange={() => fiyatSec(i)}
+                            aria-label={`${f.name || `Seçenek ${i + 1}`} seçeneğini seç`}
+                            className="h-4 w-4 shrink-0 accent-blue-600"
+                          />
+                          <Input
+                            value={f.name}
+                            onChange={(e) => fiyatMetin(i, "name", e.target.value)}
+                            placeholder="Paket adı *"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => fiyatSil(i)}
+                            aria-label="Seçeneği kaldır"
+                            className="text-gray-400 hover:text-red-600 shrink-0"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-4 gap-2">
+                          <Input
+                            value={f.user_count}
+                            onChange={(e) => fiyatMetin(i, "user_count", e.target.value)}
+                            placeholder="Kullanıcı"
+                          />
+                          <Input
+                            type="number"
+                            value={f.content_count ?? ""}
+                            onChange={(e) => fiyatSayi(i, "content_count", e.target.value)}
+                            placeholder="İçerik"
+                          />
+                          <Input
+                            type="number"
+                            value={f.list_price ?? ""}
+                            onChange={(e) => fiyatSayi(i, "list_price", e.target.value)}
+                            placeholder="Liste ₺"
+                          />
+                          <Input
+                            type="number"
+                            value={f.discount_price ?? ""}
+                            onChange={(e) => fiyatSayi(i, "discount_price", e.target.value)}
+                            placeholder="İndirimli ₺"
+                          />
+                        </div>
+
+                        <p className="text-[11px] text-gray-500">
+                          {deger !== null
+                            ? `Değer: ${formatCurrency(deger)}`
+                            : "Değer hesaplanamıyor — kullanıcı sayısı ve fiyat gerekli."}
+                          {indirim !== null ? ` · indirim %${indirim}` : ""}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Tahmini Değer (₺)</label>
-              <Input
-                type="number"
-                value={form.estimated_value}
-                onChange={(e) => set("estimated_value", e.target.value)}
-                placeholder="45000"
-              />
+              {hesaplananDeger !== null ? (
+                <>
+                  <div className="flex h-10 w-full items-center rounded-md border border-gray-200 bg-gray-50 px-3 text-sm text-gray-700">
+                    {formatCurrency(hesaplananDeger)}
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-1">Seçili seçenekten hesaplandı.</p>
+                </>
+              ) : (
+                <>
+                  <Input
+                    type="number"
+                    value={form.estimated_value}
+                    onChange={(e) => set("estimated_value", e.target.value)}
+                    placeholder="45000"
+                  />
+                  <p className="text-[11px] text-gray-400 mt-1">
+                    {fiyatlar.length === 0
+                      ? "Seçenek eklenirse otomatik hesaplanır."
+                      : "Seçili seçenekten hesaplanamadı, elle girin."}
+                  </p>
+                </>
+              )}
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Sonraki Aksiyon</label>
