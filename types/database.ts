@@ -47,6 +47,43 @@ export interface Database {
           last_login?: string | null;
         };
       };
+      lead_price_options: {
+        Row: {
+          id: string;
+          lead_id: string;
+          sort_order: number;
+          name: string;
+          user_count: string | null;
+          content_count: number | null;
+          list_price: number | null;
+          discount_price: number | null;
+          is_selected: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          lead_id: string;
+          sort_order?: number;
+          name: string;
+          user_count?: string | null;
+          content_count?: number | null;
+          list_price?: number | null;
+          discount_price?: number | null;
+          is_selected?: boolean;
+        };
+        Relationships: [];
+        Update: {
+          id?: string;
+          lead_id?: string;
+          sort_order?: number;
+          name?: string;
+          user_count?: string | null;
+          content_count?: number | null;
+          list_price?: number | null;
+          discount_price?: number | null;
+          is_selected?: boolean;
+        };
+      };
       contacts: {
         Row: {
           id: string;
@@ -55,6 +92,7 @@ export interface Database {
           phone: string | null;
           title: string | null;
           organization: string | null;
+          city: string | null;
           contact_type: "okul_koordinatoru" | "egitmen" | "partner" | "potansiyel" | "diger";
           notes: string | null;
           linked_school_id: string | null;
@@ -67,6 +105,7 @@ export interface Database {
           phone?: string | null;
           title?: string | null;
           organization?: string | null;
+          city?: string | null;
           contact_type?: "okul_koordinatoru" | "egitmen" | "partner" | "potansiyel" | "diger";
           notes?: string | null;
           linked_school_id?: string | null;
@@ -78,6 +117,7 @@ export interface Database {
           phone?: string | null;
           title?: string | null;
           organization?: string | null;
+          city?: string | null;
           contact_type?: "okul_koordinatoru" | "egitmen" | "partner" | "potansiyel" | "diger";
           notes?: string | null;
           linked_school_id?: string | null;
